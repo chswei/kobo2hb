@@ -113,20 +113,26 @@ uv run kobo2hb sync --whiteboard-name "Reading Notes"
 如果找不到指定 whiteboard，或有多個 whiteboard 名稱完全相同，工具會停止並
 顯示錯誤，不會自行猜測。
 
+日常使用時，如果你想讓 Kobo 筆記都出現在某個 whiteboard，建議每次同步都用
+同一條指令：
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Kobo Notes"
+```
+
+已經在 whiteboard 裡的 card 不會被重複新增，Heptabase CLI 會保持原狀。
+
 ## 之後再次同步
 
-之後你可以拔掉 Kobo 繼續閱讀、畫線，再接回 Mac 後重新執行：
+之後你可以拔掉 Kobo 繼續閱讀、畫線，再接回 Mac 後重新同步。
+
+如果你不需要 whiteboard：
 
 ```bash
 uv run kobo2hb sync
 ```
 
-如果你之前已經用 `--whiteboard-name` 把某本書的 card 加進 whiteboard，
-同一本書後續新增的 highlights 會 append 到那張既有 card；那張 card 原本就在
-whiteboard 裡，所以不需要為了同一本書重新指定 whiteboard。
-
-但如果這次同步會建立新的書籍 card，而且你也想把新的 card 放進同一個
-whiteboard，請再次指定 whiteboard 名稱：
+如果你有在用 whiteboard，建議每次都繼續指定同一個 whiteboard：
 
 ```bash
 uv run kobo2hb sync --whiteboard-name "Kobo Notes"
@@ -136,7 +142,7 @@ uv run kobo2hb sync --whiteboard-name "Kobo Notes"
 
 - 已同步過的 highlights 會跳過。
 - 新增的 highlights / notes 會 append 到同一本書原本的 Heptabase card。
-- 只有在你這次執行時傳入 `--whiteboard-name`，新建立的 cards 才會被加入指定
+- 只要這次執行有傳入 `--whiteboard-name`，有建立或更新的 cards 會被放進指定
   whiteboard。
 - Kobo 上刪掉的 highlights 不會從 Heptabase 刪除。
 

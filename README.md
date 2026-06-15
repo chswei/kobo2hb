@@ -118,22 +118,28 @@ uv run kobo2hb sync --whiteboard-name "Reading Notes"
 If the whiteboard is missing or if multiple whiteboards have the exact same
 name, the sync stops with a clear error instead of guessing.
 
+For day-to-day use, if you want your Kobo notes on a whiteboard, use the same
+command every time you sync:
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Kobo Notes"
+```
+
+Cards already on the whiteboard are not duplicated; the Heptabase CLI leaves
+them unchanged.
+
 ## Later Syncs
 
 After the first sync, you can disconnect your Kobo, keep reading, add more
-highlights, reconnect it, and run:
+highlights, reconnect it, and sync again.
+
+If you do not use a whiteboard:
 
 ```bash
 uv run kobo2hb sync
 ```
 
-If you previously used `--whiteboard-name`, later highlights for the same book
-are appended to that existing card. Because the existing card is already on the
-whiteboard, you do not need to pass the whiteboard name again just to append to
-that same book.
-
-If this sync may create cards for new books and you want those new cards on the
-same whiteboard, pass the whiteboard name again:
+If you do use a whiteboard, keep passing the same whiteboard name:
 
 ```bash
 uv run kobo2hb sync --whiteboard-name "Kobo Notes"
@@ -144,8 +150,8 @@ The tool compares Kobo bookmarks against `.kobo2hb/state.json`:
 - Already-synced highlights are skipped.
 - New highlights and notes are appended to the existing Heptabase card for that
   book.
-- Newly created cards are added to a whiteboard only when you pass
-  `--whiteboard-name` for that run.
+- When you pass `--whiteboard-name`, cards created or updated during that run
+  are placed on the named whiteboard.
 - Deleted Kobo highlights are not deleted from Heptabase.
 
 This append-only behavior is intentional. It avoids accidentally overwriting
