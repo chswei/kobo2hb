@@ -1,0 +1,22 @@
+[project]
+name = "kobo2hb"
+version = "0.1.0"
+description = "Sync Kobo reader highlights into Heptabase note cards"
+readme = "README.md"
+authors = [
+    { name = "chswei" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+kobo2hb = "kobo2hb:main"
+
+[build-system]
+requires = ["uv_build>=0.8.0,<0.9"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.0",
+]
