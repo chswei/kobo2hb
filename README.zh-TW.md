@@ -121,10 +121,23 @@ uv run kobo2hb sync --whiteboard-name "Reading Notes"
 uv run kobo2hb sync
 ```
 
+如果你之前已經用 `--whiteboard-name` 把某本書的 card 加進 whiteboard，
+同一本書後續新增的 highlights 會 append 到那張既有 card；那張 card 原本就在
+whiteboard 裡，所以不需要為了同一本書重新指定 whiteboard。
+
+但如果這次同步會建立新的書籍 card，而且你也想把新的 card 放進同一個
+whiteboard，請再次指定 whiteboard 名稱：
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Kobo Notes"
+```
+
 工具會比對 `.kobo2hb/state.json`：
 
 - 已同步過的 highlights 會跳過。
 - 新增的 highlights / notes 會 append 到同一本書原本的 Heptabase card。
+- 只有在你這次執行時傳入 `--whiteboard-name`，新建立的 cards 才會被加入指定
+  whiteboard。
 - Kobo 上刪掉的 highlights 不會從 Heptabase 刪除。
 
 這是刻意採用的 append-only 行為，可以避免不小心覆蓋你在 Heptabase 裡手動整理過的內容。
