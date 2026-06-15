@@ -1,6 +1,11 @@
 import json
+from pathlib import Path
 import sqlite3
 
+import pytest
+
+from kobo2hb.heptabase import HeptabaseError
+from kobo2hb.state import SyncState
 from kobo2hb.syncer import sync
 
 
@@ -96,9 +101,14 @@ def create_sync_fixture(path, bookmark_ids):
 class FakeRunner:
     def __init__(self):
         self.calls = []
+        self.note_contents = []
 
     def __call__(self, command):
         self.calls.append(command)
+        if "--content-file" in command:
+            path = Path(command[command.index("--content-file") + 1])
+            assert path.exists()
+            self.note_contents.append(path.read_text(encoding="utf-8"))
         if command[:3] == ["heptabase", "whiteboard", "list"]:
             return json.dumps({"whiteboards": [{"id": "wb-1", "name": "Kobo Notes"}]})
         if command[:3] == ["heptabase", "note", "create"]:
@@ -108,6 +118,21 @@ class FakeRunner:
         if command[:3] == ["heptabase", "whiteboard", "add-card"]:
             return json.dumps({"ok": True})
         raise AssertionError(f"unexpected command: {command}")
+
+
+class FailFirstWhiteboardRunner(FakeRunner):
+    def __init__(self):
+        super().__init__()
+        self.remaining_whiteboard_failures = 1
+
+    def __call__(self, command):
+        if command[:3] == ["heptabase", "whiteboard", "add-card"]:
+            self.calls.append(command)
+            if self.remaining_whiteboard_failures:
+                self.remaining_whiteboard_failures -= 1
+                raise HeptabaseError("whiteboard add failed")
+            return json.dumps({"ok": True})
+        return super().__call__(command)
 
 
 def test_sync_creates_then_appends_only_new_bookmarks_without_whiteboard_by_default(tmp_path):
@@ -138,8 +163,8 @@ def test_sync_creates_then_appends_only_new_bookmarks_without_whiteboard_by_defa
     assert second.appended == 1
     assert second.bookmarks_synced == 1
     assert len(append_calls) == 1
-    assert "highlight bookmark-2" in append_calls[0][4]
-    assert "highlight bookmark-1" not in append_calls[0][4]
+    assert "highlight bookmark-2" in runner.note_contents[-1]
+    assert "highlight bookmark-1" not in runner.note_contents[-1]
 
 
 def test_sync_adds_cards_to_whiteboard_when_name_is_provided(tmp_path):
@@ -164,3 +189,45 @@ def test_sync_adds_cards_to_whiteboard_when_name_is_provided(tmp_path):
     assert result.bookmarks_synced == 1
     assert any(call[:3] == ["heptabase", "whiteboard", "list"] for call in runner.calls)
     assert any(call[:3] == ["heptabase", "whiteboard", "add-card"] for call in runner.calls)
+
+
+def test_whiteboard_failure_does_not_duplicate_note_write_on_retry(tmp_path):
+    reader = tmp_path / "KOBOeReader"
+    db_dir = reader / ".kobo"
+    db_dir.mkdir(parents=True)
+    db_path = db_dir / "KoboReader.sqlite"
+    state_path = tmp_path / "state.json"
+    runner = FailFirstWhiteboardRunner()
+
+    create_sync_fixture(db_path, ["bookmark-1"])
+
+    with pytest.raises(HeptabaseError, match="whiteboard add failed"):
+        sync(
+            reader_path=reader,
+            state_path=state_path,
+            runner=runner,
+            whiteboard_name="Kobo Notes",
+            now_iso="2026-06-14T22:30:00",
+        )
+
+    state = SyncState.load(state_path)
+    assert state.card_id_for("book-1") == "card-1"
+    assert state.books["book-1"].synced_bookmark_ids == {"bookmark-1"}
+
+    result = sync(
+        reader_path=reader,
+        state_path=state_path,
+        runner=runner,
+        whiteboard_name="Kobo Notes",
+        now_iso="2026-06-15T07:05:00",
+    )
+
+    create_calls = [call for call in runner.calls if call[:3] == ["heptabase", "note", "create"]]
+    append_calls = [call for call in runner.calls if call[:3] == ["heptabase", "note", "append"]]
+    add_calls = [call for call in runner.calls if call[:3] == ["heptabase", "whiteboard", "add-card"]]
+    assert result.created == 0
+    assert result.appended == 0
+    assert result.bookmarks_synced == 0
+    assert len(create_calls) == 1
+    assert append_calls == []
+    assert len(add_calls) == 2

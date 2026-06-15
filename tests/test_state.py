@@ -1,5 +1,7 @@
+import pytest
+
 from kobo2hb.models import Bookmark
-from kobo2hb.state import SyncState
+from kobo2hb.state import StateError, SyncState
 
 
 def bookmark(bookmark_id):
@@ -35,3 +37,22 @@ def test_sync_state_tracks_cards_and_only_returns_unsynced_bookmarks(tmp_path):
         bookmark("b2")
     ]
 
+
+def test_sync_state_load_reports_invalid_json(tmp_path):
+    state_path = tmp_path / "state.json"
+    state_path.write_text("{", encoding="utf-8")
+
+    with pytest.raises(StateError, match="Invalid sync state"):
+        SyncState.load(state_path)
+
+
+def test_sync_state_save_replaces_existing_file_atomically(tmp_path):
+    state_path = tmp_path / "state.json"
+    state_path.write_text('{"version": 1, "books": {}}\n', encoding="utf-8")
+
+    state = SyncState()
+    state.mark_synced("book-1", "card-1", ["b1"], "2026-06-14T22:30:00")
+    state.save(state_path)
+
+    assert SyncState.load(state_path).card_id_for("book-1") == "card-1"
+    assert not list(tmp_path.glob(".state.json.*.tmp"))

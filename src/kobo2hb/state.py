@@ -3,8 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+import tempfile
 
 from .models import Bookmark
+
+
+class StateError(RuntimeError):
+    pass
 
 
 @dataclass
@@ -23,7 +28,12 @@ class SyncState:
     def load(cls, path: Path) -> "SyncState":
         if not path.exists():
             return cls()
-        data = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise StateError(
+                f"Invalid sync state at {path}. Move or delete this file and sync again."
+            ) from exc
         books = {
             volume_id: BookSync(
                 card_id=book_data.get("card_id"),
@@ -47,7 +57,23 @@ class SyncState:
                 for volume_id, book in sorted(self.books.items())
             },
         }
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        handle = tempfile.NamedTemporaryFile(
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            dir=path.parent,
+            mode="w",
+            encoding="utf-8",
+            delete=False,
+        )
+        tmp_path = Path(handle.name)
+        try:
+            with handle:
+                handle.write(payload)
+            tmp_path.replace(path)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
 
     def card_id_for(self, volume_id: str) -> str | None:
         book = self.books.get(volume_id)
@@ -68,4 +94,3 @@ class SyncState:
         book.card_id = card_id
         book.synced_bookmark_ids.update(bookmark_ids)
         book.last_sync = synced_at
-

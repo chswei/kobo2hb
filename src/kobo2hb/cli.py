@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from .heptabase import HeptabaseError
+from .state import StateError
 from .syncer import DEFAULT_READER_PATH, DEFAULT_STATE_PATH, SyncError, sync
 
 
@@ -19,13 +20,14 @@ def main(argv: list[str] | None = None) -> None:
                 whiteboard_name=args.whiteboard_name,
                 keep_snapshot=args.keep_snapshot,
             )
-        except (HeptabaseError, SyncError) as exc:
+        except (HeptabaseError, StateError, SyncError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             raise SystemExit(1) from exc
         print(
             "Synced "
             f"{result.bookmarks_synced} bookmark(s): "
-            f"{result.created} created, {result.appended} appended, {result.skipped} skipped."
+            f"{result.created} created, {result.appended} appended, "
+            f"{result.skipped_books} skipped book(s)."
         )
         return
     parser.print_help()

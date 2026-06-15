@@ -25,7 +25,7 @@ class SyncError(RuntimeError):
 class SyncResult:
     created: int
     appended: int
-    skipped: int
+    skipped_books: int
     bookmarks_synced: int
 
 
@@ -63,18 +63,17 @@ def _sync_books(
 ) -> SyncResult:
     created = 0
     appended = 0
-    skipped = 0
+    skipped_books = 0
     bookmarks_synced = 0
     synced_at = now.isoformat(timespec="seconds")
 
     for book_notes in books:
         new_bookmarks = state.unsynced_bookmarks(book_notes.book.volume_id, book_notes.bookmarks)
-        if not new_bookmarks:
-            skipped += 1
-            continue
-
         card_id = state.card_id_for(book_notes.book.volume_id)
-        if card_id is None:
+
+        if not new_bookmarks:
+            skipped_books += 1
+        elif card_id is None:
             content = render_initial_markdown(
                 BookNotes(book=book_notes.book, bookmarks=new_bookmarks),
                 synced_at=now,
@@ -86,17 +85,19 @@ def _sync_books(
             heptabase.append_note(card_id, content)
             appended += 1
 
-        if whiteboard_id:
+        if new_bookmarks:
+            bookmark_ids = [bookmark.bookmark_id for bookmark in new_bookmarks]
+            state.mark_synced(book_notes.book.volume_id, card_id, bookmark_ids, synced_at)
+            state.save(state_path)
+            bookmarks_synced += len(new_bookmarks)
+
+        if whiteboard_id and card_id:
             heptabase.add_card_to_whiteboard(whiteboard_id, card_id)
-        bookmark_ids = [bookmark.bookmark_id for bookmark in new_bookmarks]
-        state.mark_synced(book_notes.book.volume_id, card_id, bookmark_ids, synced_at)
-        state.save(state_path)
-        bookmarks_synced += len(new_bookmarks)
 
     return SyncResult(
         created=created,
         appended=appended,
-        skipped=skipped,
+        skipped_books=skipped_books,
         bookmarks_synced=bookmarks_synced,
     )
 
