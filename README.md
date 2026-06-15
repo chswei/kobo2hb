@@ -1,43 +1,121 @@
 # kobo2hb
 
-Sync highlights and annotations from a connected Kobo reader into Heptabase note
-cards.
+把 Kobo 閱讀器上的畫線與註記同步到 Heptabase note cards。
 
-`kobo2hb` is a small local-first CLI for readers who annotate on a Kobo device
-and want those highlights to become durable Heptabase notes. It reads Kobo's
-local SQLite database from a mounted reader, renders each book's highlights as
-Markdown in memory, writes note cards through the official Heptabase CLI, and
-adds the cards to a `Kobo Notes` whiteboard.
+`kobo2hb` 是一個本機優先的小型 CLI 工具。它會從接上 Mac 的 Kobo
+閱讀器讀取 `.kobo/KoboReader.sqlite`，把每本書的 highlights / notes
+整理成 Markdown，透過官方 `heptabase` CLI 寫入 Heptabase，並把卡片放到
+`Kobo Notes` whiteboard。
 
-The tool is append-only: after the first import, later runs only append newly
-seen Kobo `BookmarkID` values to the existing Heptabase card for that book.
+它不會修改 Kobo 閱讀器資料庫，也不會直接碰 Heptabase 的內部資料庫。
 
-## Usage
+## 適合誰
 
-Connect the Kobo reader so it mounts at `/Volumes/KOBOeReader`, make sure the
-Heptabase desktop app has CLI enabled, then run:
+- 你主要在 Kobo 閱讀器上畫線、寫註記。
+- 你想把 Kobo 筆記整理到 Heptabase。
+- 你希望同一本書只對應一張 Heptabase note card。
+- 你希望之後新增的 highlights 自動接到同一張卡片後面。
+
+## 功能特色
+
+- 從 Kobo 閱讀器的 SQLite 資料庫讀取 highlights / notes。
+- 每本書建立一張 Heptabase note card。
+- 新增畫線採 append-only：後續同步只追加新的 `BookmarkID`。
+- 自動加入 `Kobo Notes` whiteboard。
+- 筆記中包含書籍 metadata，例如作者、出版社、ISBN、閱讀進度、同步時間。
+- 暫存 SQLite snapshot 用完即刪除。
+- 本機 `.kobo2hb/state.json` 記錄同步狀態，避免重複匯入。
+
+## 需求
+
+請先準備：
+
+- macOS
+- Python 3.13+
+- [uv](https://docs.astral.sh/uv/)
+- Kobo 閱讀器，接上後會掛載到 `/Volumes/KOBOeReader`
+- Heptabase 桌面版
+- Heptabase CLI 已啟用
+- Heptabase 裡已建立一個 whiteboard，名稱必須是 `Kobo Notes`
+
+可以用這些指令確認環境：
+
+```bash
+uv --version
+heptabase --version
+heptabase whiteboard list --name-filter "Kobo Notes"
+ls /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
+```
+
+如果 Heptabase CLI 尚未啟動，可以先試：
+
+```bash
+heptabase start
+```
+
+## 安裝
+
+Clone repo：
+
+```bash
+git clone git@github.com:chswei/kobo2hb.git
+cd kobo2hb
+```
+
+安裝開發依賴：
+
+```bash
+uv sync
+```
+
+確認測試通過：
+
+```bash
+uv run pytest -q
+```
+
+## 第一次同步
+
+1. 把 Kobo 閱讀器接上 Mac。
+2. 確認 Kobo 掛載在 `/Volumes/KOBOeReader`。
+3. 確認 Heptabase 桌面版開著，CLI 可用。
+4. 確認 Heptabase 裡有 `Kobo Notes` whiteboard。
+5. 執行：
 
 ```bash
 uv run kobo2hb sync
 ```
 
-The sync command:
+第一次同步會：
 
-- reads `.kobo/KoboReader.sqlite` from the mounted Kobo
-- creates a temporary SQLite snapshot and deletes it afterward
-- creates one Heptabase note card per book
-- appends later highlights to the same card
-- places synced cards on the `Kobo Notes` whiteboard
-- stores local sync state in `.kobo2hb/state.json`
+- 掃描 Kobo 裡有 highlights / notes 的書。
+- 每本書建立一張 Heptabase note card。
+- 把每本書的全部 highlights / notes 匯入。
+- 把卡片加入 `Kobo Notes` whiteboard。
+- 建立 `.kobo2hb/state.json`，記錄已同步的 `BookmarkID`。
 
-No Markdown backup files are written by default.
+## 之後再次同步
 
-## Note Format
+之後你可以拔掉 Kobo 繼續閱讀、畫線，再接回 Mac 後重新執行：
 
-Each Heptabase card starts with readable book metadata, then grouped highlights:
+```bash
+uv run kobo2hb sync
+```
+
+工具會比對 `.kobo2hb/state.json`：
+
+- 已同步過的 highlights 會跳過。
+- 新增的 highlights / notes 會 append 到同一本書原本的 Heptabase card。
+- Kobo 上刪掉的 highlights 不會從 Heptabase 刪除。
+
+這是刻意採用的 append-only 行為，可以避免不小心覆蓋你在 Heptabase 裡手動整理過的內容。
+
+## 筆記格式
+
+每本書的 Heptabase card 會長得像這樣：
 
 ```markdown
-# Book Title
+# 書名
 
 ## 書籍資訊
 
@@ -55,23 +133,151 @@ Each Heptabase card starts with readable book metadata, then grouped highlights:
 
 ## Highlights
 
-### Chapter Title
+### 章節名稱
 
-> Highlight text
+> 畫線內容
+
+你的註記：
+
+> 註記內容
 ```
 
-Internal Kobo IDs are kept in local sync state, not in the Heptabase note body.
+`VolumeID`、`BookmarkID`、Heptabase `cardId` 這類內部同步資訊不會寫進 note
+正文，只會保存在本機 `.kobo2hb/state.json`。
 
-## Debugging
+## 常用選項
 
-Keep the temporary SQLite snapshot only when needed:
+指定 Kobo 掛載位置：
+
+```bash
+uv run kobo2hb sync --reader-path /Volumes/KOBOeReader
+```
+
+指定同步狀態檔：
+
+```bash
+uv run kobo2hb sync --state-path .kobo2hb/state.json
+```
+
+指定 whiteboard 名稱：
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Kobo Notes"
+```
+
+保留暫存 SQLite snapshot 以便除錯：
 
 ```bash
 uv run kobo2hb sync --keep-snapshot
 ```
 
-Run tests with:
+平常不建議保留 snapshot，因為裡面包含你的書庫、閱讀狀態、畫線與註記。
+
+## 重新匯入
+
+如果你已經刪掉 Heptabase 裡的舊卡，想整批重新匯入，需要先移除目前的 sync state。
+
+建議先備份：
+
+```bash
+mkdir -p .kobo2hb/backups
+cp .kobo2hb/state.json .kobo2hb/backups/state-before-reset.json
+rm .kobo2hb/state.json
+```
+
+再重新同步：
+
+```bash
+uv run kobo2hb sync
+```
+
+## 疑難排解
+
+### 找不到 Kobo database
+
+錯誤類似：
+
+```text
+Kobo database not found: /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
+```
+
+請確認：
+
+```bash
+ls /Volumes
+ls /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
+```
+
+如果 Kobo 還沒掛載完成，等幾秒後再試。
+
+### 找不到 `Kobo Notes` whiteboard
+
+請在 Heptabase 建立一個名稱完全相同的 whiteboard：
+
+```text
+Kobo Notes
+```
+
+然後確認：
+
+```bash
+heptabase whiteboard list --name-filter "Kobo Notes"
+```
+
+### Heptabase CLI 無法使用
+
+請確認 Heptabase 桌面版開著，並執行：
+
+```bash
+heptabase start
+heptabase --version
+```
+
+### 重跑後沒有新增內容
+
+如果輸出顯示沒有新增內容，通常代表 `.kobo2hb/state.json` 裡已經記錄過那些
+`BookmarkID`。這是正常的防重複匯入機制。
+
+## 資料安全
+
+- 只讀取 Kobo SQLite，不寫回 Kobo。
+- 只透過官方 `heptabase` CLI 寫入 Heptabase。
+- 不直接操作 Heptabase 的本機資料庫。
+- SQLite snapshot 預設用完即刪。
+- `.kobo2hb/` 已列入 `.gitignore`，不應提交同步狀態或個人閱讀資料。
+
+## 開發
+
+執行測試：
 
 ```bash
 uv run pytest -q
 ```
+
+查看 CLI help：
+
+```bash
+uv run kobo2hb --help
+uv run kobo2hb sync --help
+```
+
+## English
+
+`kobo2hb` syncs highlights and annotations from a mounted Kobo reader into
+Heptabase note cards.
+
+It reads Kobo's local `.kobo/KoboReader.sqlite`, renders each book's notes as
+Markdown in memory, writes through the official `heptabase` CLI, and places the
+cards on a `Kobo Notes` whiteboard.
+
+Quick start:
+
+```bash
+git clone git@github.com:chswei/kobo2hb.git
+cd kobo2hb
+uv sync
+uv run kobo2hb sync
+```
+
+The sync is append-only. Later runs append newly seen Kobo `BookmarkID` values to
+the existing Heptabase card for each book.
