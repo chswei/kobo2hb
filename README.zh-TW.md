@@ -6,8 +6,8 @@
 
 `kobo2hb` 是一個本機優先的小型 CLI 工具。它會從接上 Mac 的 Kobo
 閱讀器讀取 `.kobo/KoboReader.sqlite`，把每本書的 highlights / notes
-整理成 Markdown，透過官方 `heptabase` CLI 寫入 Heptabase，並把卡片放到
-`Kobo Notes` whiteboard。
+整理成 Markdown，並透過官方 `heptabase` CLI 寫入 Heptabase。如果你需要，
+也可以指定要把同步後的卡片放到哪一個 Heptabase whiteboard。
 
 它不會修改 Kobo 閱讀器資料庫，也不會直接碰 Heptabase 的內部資料庫。
 
@@ -17,13 +17,14 @@
 - 你想把 Kobo 筆記整理到 Heptabase。
 - 你希望同一本書只對應一張 Heptabase note card。
 - 你希望之後新增的 highlights 自動接到同一張卡片後面。
+- 你想自己決定要不要把卡片放進 whiteboard，以及要放到哪一個 whiteboard。
 
 ## 功能特色
 
 - 從 Kobo 閱讀器的 SQLite 資料庫讀取 highlights / notes。
 - 每本書建立一張 Heptabase note card。
 - 新增畫線採 append-only：後續同步只追加新的 `BookmarkID`。
-- 自動加入 `Kobo Notes` whiteboard。
+- 可選擇是否把同步後的卡片加入指定 Heptabase whiteboard。
 - 筆記中包含書籍 metadata，例如作者、出版社、ISBN、閱讀進度、同步時間。
 - 暫存 SQLite snapshot 用完即刪除。
 - 本機 `.kobo2hb/state.json` 記錄同步狀態，避免重複匯入。
@@ -38,14 +39,12 @@
 - Kobo 閱讀器，接上後會掛載到 `/Volumes/KOBOeReader`
 - Heptabase 桌面版
 - Heptabase CLI 已啟用
-- Heptabase 裡已建立一個 whiteboard，名稱必須是 `Kobo Notes`
 
 可以用這些指令確認環境：
 
 ```bash
 uv --version
 heptabase --version
-heptabase whiteboard list --name-filter "Kobo Notes"
 ls /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
 ```
 
@@ -81,8 +80,7 @@ uv run pytest -q
 1. 把 Kobo 閱讀器接上 Mac。
 2. 確認 Kobo 掛載在 `/Volumes/KOBOeReader`。
 3. 確認 Heptabase 桌面版開著，CLI 可用。
-4. 確認 Heptabase 裡有 `Kobo Notes` whiteboard。
-5. 執行：
+4. 執行：
 
 ```bash
 uv run kobo2hb sync
@@ -93,8 +91,27 @@ uv run kobo2hb sync
 - 掃描 Kobo 裡有 highlights / notes 的書。
 - 每本書建立一張 Heptabase note card。
 - 把每本書的全部 highlights / notes 匯入。
-- 把卡片加入 `Kobo Notes` whiteboard。
 - 建立 `.kobo2hb/state.json`，記錄已同步的 `BookmarkID`。
+
+預設情況下，卡片不會被放進任何 whiteboard。
+
+## 可選：把卡片加入 whiteboard
+
+如果你想讓同步後的卡片出現在某個 Heptabase whiteboard，請先建立或選定
+whiteboard，然後明確指定名稱：
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Kobo Notes"
+```
+
+whiteboard 不一定要叫 `Kobo Notes`，可以用任何符合你工作區習慣的名稱：
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Reading Notes"
+```
+
+如果找不到指定 whiteboard，或有多個 whiteboard 名稱完全相同，工具會停止並
+顯示錯誤，不會自行猜測。
 
 ## 之後再次同步
 
@@ -161,7 +178,7 @@ uv run kobo2hb sync --reader-path /Volumes/KOBOeReader
 uv run kobo2hb sync --state-path .kobo2hb/state.json
 ```
 
-指定 whiteboard 名稱：
+把同步後的卡片放進指定 Heptabase whiteboard：
 
 ```bash
 uv run kobo2hb sync --whiteboard-name "Kobo Notes"
@@ -212,9 +229,11 @@ ls /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
 
 如果 Kobo 還沒掛載完成，等幾秒後再試。
 
-### 找不到 `Kobo Notes` whiteboard
+### 找不到指定 whiteboard
 
-請在 Heptabase 建立一個名稱完全相同的 whiteboard：
+只有在你使用 `--whiteboard-name` 時才會需要 whiteboard。
+
+請在 Heptabase 建立一個名稱完全相同的 whiteboard，例如：
 
 ```text
 Kobo Notes
@@ -224,6 +243,12 @@ Kobo Notes
 
 ```bash
 heptabase whiteboard list --name-filter "Kobo Notes"
+```
+
+你可以使用任何 whiteboard 名稱，執行同步時傳入完整名稱即可：
+
+```bash
+uv run kobo2hb sync --whiteboard-name "你的 Whiteboard 名稱"
 ```
 
 ### Heptabase CLI 無法使用

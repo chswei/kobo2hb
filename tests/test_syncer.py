@@ -110,7 +110,7 @@ class FakeRunner:
         raise AssertionError(f"unexpected command: {command}")
 
 
-def test_sync_creates_then_appends_only_new_bookmarks(tmp_path):
+def test_sync_creates_then_appends_only_new_bookmarks_without_whiteboard_by_default(tmp_path):
     reader = tmp_path / "KOBOeReader"
     db_dir = reader / ".kobo"
     db_dir.mkdir(parents=True)
@@ -126,7 +126,7 @@ def test_sync_creates_then_appends_only_new_bookmarks(tmp_path):
     assert first.appended == 0
     assert first.bookmarks_synced == 1
     assert any(call[:3] == ["heptabase", "note", "create"] for call in runner.calls)
-    assert any(call[:3] == ["heptabase", "whiteboard", "add-card"] for call in runner.calls)
+    assert not any(call[:2] == ["heptabase", "whiteboard"] for call in runner.calls)
 
     db_path.unlink()
     create_sync_fixture(db_path, ["bookmark-1", "bookmark-2"])
@@ -140,3 +140,27 @@ def test_sync_creates_then_appends_only_new_bookmarks(tmp_path):
     assert len(append_calls) == 1
     assert "highlight bookmark-2" in append_calls[0][4]
     assert "highlight bookmark-1" not in append_calls[0][4]
+
+
+def test_sync_adds_cards_to_whiteboard_when_name_is_provided(tmp_path):
+    reader = tmp_path / "KOBOeReader"
+    db_dir = reader / ".kobo"
+    db_dir.mkdir(parents=True)
+    db_path = db_dir / "KoboReader.sqlite"
+    state_path = tmp_path / "state.json"
+    runner = FakeRunner()
+
+    create_sync_fixture(db_path, ["bookmark-1"])
+
+    result = sync(
+        reader_path=reader,
+        state_path=state_path,
+        runner=runner,
+        whiteboard_name="Kobo Notes",
+        now_iso="2026-06-14T22:30:00",
+    )
+
+    assert result.created == 1
+    assert result.bookmarks_synced == 1
+    assert any(call[:3] == ["heptabase", "whiteboard", "list"] for call in runner.calls)
+    assert any(call[:3] == ["heptabase", "whiteboard", "add-card"] for call in runner.calls)

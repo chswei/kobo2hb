@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from .heptabase import HeptabaseError
-from .syncer import DEFAULT_READER_PATH, DEFAULT_STATE_PATH, DEFAULT_WHITEBOARD_NAME, SyncError, sync
+from .syncer import DEFAULT_READER_PATH, DEFAULT_STATE_PATH, SyncError, sync
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -49,8 +49,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     sync_parser.add_argument(
         "--whiteboard-name",
-        default=DEFAULT_WHITEBOARD_NAME,
-        help=f"Heptabase whiteboard name (default: {DEFAULT_WHITEBOARD_NAME})",
+        default=None,
+        help="Optional Heptabase whiteboard name to place synced cards on",
     )
     sync_parser.add_argument(
         "--keep-snapshot",
@@ -58,4 +58,3 @@ def _parser() -> argparse.ArgumentParser:
         help="Keep the temporary Kobo SQLite snapshot for debugging",
     )
     return parser
-

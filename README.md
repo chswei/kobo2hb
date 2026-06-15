@@ -7,8 +7,9 @@ Sync highlights and annotations from a Kobo reader into Heptabase note cards.
 `kobo2hb` is a small local-first CLI for readers who annotate on a Kobo device
 and want those highlights to become durable Heptabase notes. It reads Kobo's
 local `.kobo/KoboReader.sqlite` database from a mounted reader, renders each
-book's highlights and notes as Markdown in memory, writes note cards through the
-official `heptabase` CLI, and places the cards on a `Kobo Notes` whiteboard.
+book's highlights and notes as Markdown in memory, and writes note cards through
+the official `heptabase` CLI. If you want, it can also place the synced cards on
+a Heptabase whiteboard of your choice.
 
 It does not modify your Kobo database, and it does not touch Heptabase's private
 application storage directly.
@@ -19,13 +20,14 @@ application storage directly.
 - You want your Kobo highlights and notes in Heptabase.
 - You want one Heptabase note card per book.
 - You want later highlights to append to the same existing book card.
+- You may or may not want those cards placed on a Heptabase whiteboard.
 
 ## Features
 
 - Reads highlights and annotations from Kobo's SQLite database.
 - Creates one Heptabase note card per book.
 - Appends only newly seen Kobo `BookmarkID` values on later syncs.
-- Adds synced cards to a `Kobo Notes` whiteboard.
+- Optionally adds synced cards to a Heptabase whiteboard you name.
 - Includes readable book metadata such as author, publisher, ISBN, reading
   progress, and sync time.
 - Creates a temporary SQLite snapshot and deletes it after use.
@@ -41,14 +43,12 @@ Before you start, make sure you have:
 - A Kobo reader mounted at `/Volumes/KOBOeReader`
 - The Heptabase desktop app
 - Heptabase CLI enabled
-- A Heptabase whiteboard named exactly `Kobo Notes`
 
 You can check the environment with:
 
 ```bash
 uv --version
 heptabase --version
-heptabase whiteboard list --name-filter "Kobo Notes"
 ls /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
 ```
 
@@ -84,8 +84,7 @@ uv run pytest -q
 1. Connect your Kobo reader to your Mac.
 2. Confirm it is mounted at `/Volumes/KOBOeReader`.
 3. Open the Heptabase desktop app and make sure the CLI is enabled.
-4. Make sure there is a `Kobo Notes` whiteboard in Heptabase.
-5. Run:
+4. Run:
 
 ```bash
 uv run kobo2hb sync
@@ -96,8 +95,28 @@ On the first sync, `kobo2hb` will:
 - scan Kobo books that have highlights or notes
 - create one Heptabase note card per book
 - import all existing highlights and notes for those books
-- add each card to the `Kobo Notes` whiteboard
 - create `.kobo2hb/state.json` to remember synced `BookmarkID` values
+
+By default, cards are not placed on a whiteboard.
+
+## Optional: Add Cards to a Whiteboard
+
+If you want synced cards to appear on a Heptabase whiteboard, create or choose a
+whiteboard first, then pass its name explicitly:
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Kobo Notes"
+```
+
+The whiteboard name does not have to be `Kobo Notes`; use whatever fits your
+workspace:
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Reading Notes"
+```
+
+If the whiteboard is missing or if multiple whiteboards have the exact same
+name, the sync stops with a clear error instead of guessing.
 
 ## Later Syncs
 
@@ -169,7 +188,7 @@ Use a custom sync state path:
 uv run kobo2hb sync --state-path .kobo2hb/state.json
 ```
 
-Use a custom Heptabase whiteboard name:
+Place synced cards on a Heptabase whiteboard:
 
 ```bash
 uv run kobo2hb sync --whiteboard-name "Kobo Notes"
@@ -222,9 +241,11 @@ ls /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
 
 If the Kobo has just been plugged in, wait a few seconds and try again.
 
-### `Kobo Notes` Whiteboard Not Found
+### Whiteboard Not Found
 
-Create a Heptabase whiteboard named exactly:
+This only applies when you use `--whiteboard-name`.
+
+Create a Heptabase whiteboard with the name you want, for example:
 
 ```text
 Kobo Notes
@@ -234,6 +255,12 @@ Then check:
 
 ```bash
 heptabase whiteboard list --name-filter "Kobo Notes"
+```
+
+You can use any whiteboard name. Pass the exact name to:
+
+```bash
+uv run kobo2hb sync --whiteboard-name "Your Whiteboard Name"
 ```
 
 ### Heptabase CLI Not Available

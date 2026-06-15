@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
 
 from .heptabase import CommandRunner, HeptabaseCLI
 from .kobo import parse_kobo_database
@@ -15,7 +14,7 @@ from .state import SyncState
 
 DEFAULT_READER_PATH = Path("/Volumes/KOBOeReader")
 DEFAULT_STATE_PATH = Path(".kobo2hb/state.json")
-DEFAULT_WHITEBOARD_NAME = "Kobo Notes"
+DEFAULT_WHITEBOARD_NAME: str | None = None
 
 
 class SyncError(RuntimeError):
@@ -34,7 +33,7 @@ def sync(
     *,
     reader_path: Path = DEFAULT_READER_PATH,
     state_path: Path = DEFAULT_STATE_PATH,
-    whiteboard_name: str = DEFAULT_WHITEBOARD_NAME,
+    whiteboard_name: str | None = DEFAULT_WHITEBOARD_NAME,
     keep_snapshot: bool = False,
     runner: CommandRunner | None = None,
     now_iso: str | None = None,
@@ -50,7 +49,7 @@ def sync(
     with temporary_snapshot(db_path, keep=keep_snapshot) as snapshot:
         books = parse_kobo_database(snapshot)
 
-    whiteboard_id = heptabase.resolve_whiteboard_id(whiteboard_name)
+    whiteboard_id = heptabase.resolve_whiteboard_id(whiteboard_name) if whiteboard_name else None
     return _sync_books(books, state, state_path, heptabase, whiteboard_id, now)
 
 
@@ -59,7 +58,7 @@ def _sync_books(
     state: SyncState,
     state_path: Path,
     heptabase: HeptabaseCLI,
-    whiteboard_id: str,
+    whiteboard_id: str | None,
     now: datetime,
 ) -> SyncResult:
     created = 0
@@ -87,7 +86,8 @@ def _sync_books(
             heptabase.append_note(card_id, content)
             appended += 1
 
-        heptabase.add_card_to_whiteboard(whiteboard_id, card_id)
+        if whiteboard_id:
+            heptabase.add_card_to_whiteboard(whiteboard_id, card_id)
         bookmark_ids = [bookmark.bookmark_id for bookmark in new_bookmarks]
         state.mark_synced(book_notes.book.volume_id, card_id, bookmark_ids, synced_at)
         state.save(state_path)
@@ -105,4 +105,3 @@ def _parse_now(now_iso: str | None) -> datetime:
     if now_iso is None:
         return datetime.now().replace(microsecond=0)
     return datetime.fromisoformat(now_iso)
-
